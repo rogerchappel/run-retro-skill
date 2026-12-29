@@ -214,3 +214,29 @@ test('redacts colon and JSON key-value secrets while preserving surrounding text
   assert.equal(redact('{"token":"abc123", "password": "p@ss word"}'), '{"token":"[REDACTED]", "password": "[REDACTED]"}');
   assert.equal(redact('ordinary text stays visible'), 'ordinary text stays visible');
 });
+
+test('redacts GitHub OAuth and OpenAI-style tokens in text and report fields', () => {
+  const githubToken = 'gho_' + 'C'.repeat(36);
+  const openaiToken = 'sk-' + 'D'.repeat(40);
+  assert.equal(
+    redact(`before ${githubToken} between ${openaiToken} after`),
+    'before [REDACTED] between [REDACTED] after'
+  );
+
+  const retro = createRunRetro({
+    objective: `Review ${githubToken} carefully`,
+    outcome: `Use ${openaiToken} safely`,
+    events: [
+      { type: 'decision', message: `Keep ${githubToken} private` },
+      { type: 'verification', command: `run ${openaiToken}`, status: 'passed' }
+    ]
+  });
+  assert.equal(retro.objective, 'Review [REDACTED] carefully');
+  assert.equal(retro.outcome, 'Use [REDACTED] safely');
+  assert.equal(retro.decisions[0], 'Keep [REDACTED] private');
+  assert.equal(retro.evidence[0], 'run [REDACTED]: passed');
+  const report = formatRetroReport(retro);
+  assert.doesNotMatch(report, /gho_C|sk-D/);
+  assert.match(report, /Objective: Review \[REDACTED\] carefully/);
+  assert.match(report, /Outcome: Use \[REDACTED\] safely/);
+});
